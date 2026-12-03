@@ -185,6 +185,42 @@ class RadioImageTests(unittest.TestCase):
         self.assertAlmostEqual(-6000 + (column + .5) * 12000 / 512, 4500, delta=30)
         self.assertAlmostEqual(-6000 + (row + .5) * 12000 / 512, 0, delta=30)
 
+
+    def test_beam_position_angle_runs_north_through_east(self):
+        """BPA is a FITS beam position angle, measured north through east.
+
+        Two things have to hold for the inset to be right, and both were wrong
+        before: the major axis must be the ellipse height (north at angle zero),
+        and the angle must be +BPA, because the panel puts east on the left
+        (x is +HPLN, which grows westward) so north-to-east is counter-clockwise.
+        """
+        from unittest.mock import patch
+        import matplotlib.patches as patches
+        header = fits.Header({'CTYPE1': 'HPLN-TAN', 'CTYPE2': 'HPLT-TAN',
+                              'CUNIT1': 'arcsec', 'CUNIT2': 'arcsec',
+                              'CRPIX1': 64.5, 'CRPIX2': 64.5, 'CRVAL1': 0., 'CRVAL2': 0.,
+                              'CDELT1': 50., 'CDELT2': 50., 'RSUN_OBS': 960.,
+                              'BMAJ': 2.4, 'BMIN': 0.17, 'BPA': 45.})
+        plane = ImagePlane(30, 30.1, self.stamp, np.full((128, 128), 1e6), header)
+        seen = {}
+        original = patches.Ellipse
+
+        def spy(*args, **kwargs):
+            # Ellipse((x, y), width, height, angle=...) passes width/height positionally
+            if len(args) >= 3:
+                seen['width'], seen['height'] = args[1], args[2]
+            seen.update(kwargs)
+            return original(*args, **kwargs)
+
+        with patch('matplotlib.patches.Ellipse', side_effect=spy):
+            render_planes([plane])
+
+        self.assertIn('angle', seen, 'beam ellipse was not drawn')
+        self.assertEqual(seen['angle'], 45.0,
+                         'BPA sign is flipped: a north-through-east angle must be drawn unsigned')
+        self.assertGreater(seen['height'], seen['width'],
+                           'the major axis must be the ellipse height, i.e. north at angle zero')
+
     def test_changed_render_profile_changes_immutable_image_version(self):
         self.cache.refresh_once()
         previous = self.cache.metadata()['version']

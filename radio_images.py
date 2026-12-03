@@ -17,7 +17,7 @@ import numpy as np
 FREQUENCIES = (30, 45, 60, 75)
 POLL_SECONDS = 60
 SOLAR_EXTENT_ARCSEC = 6000
-RENDER_PROFILE = f'solar-hpc:{SOLAR_EXTENT_ARCSEC}:512:v2'.encode()
+RENDER_PROFILE = f'solar-hpc:{SOLAR_EXTENT_ARCSEC}:512:v3'.encode()
 
 
 @dataclass(frozen=True)
@@ -104,9 +104,13 @@ def render_planes(planes):
         axes.add_patch(Circle((0, 0), radius, fill=False, edgecolor='white',
                               linestyle='--', linewidth=.8, alpha=.7))
         if plane.header.get('BMAJ') and plane.header.get('BMIN'):
+            # BPA is a FITS beam position angle, measured from north through east.
+            # The panel puts east on the left (x is +HPLN, which grows westward)
+            # and the major axis is the ellipse height (north at angle zero), so
+            # north->east is a counter-clockwise rotation: pass it unsigned.
             axes.add_patch(Ellipse((-.77 * extent, -.77 * extent), float(plane.header['BMIN']) * 3600,
                                    float(plane.header['BMAJ']) * 3600,
-                                   angle=-float(plane.header.get('BPA', 0)),
+                                   angle=float(plane.header.get('BPA', 0)),
                                    facecolor='none', edgecolor='white', linewidth=.8))
         axes.set(xlabel='Solar X (arcsec)', ylabel='Solar Y (arcsec)',
                  xlim=(-extent, extent), ylim=(-extent, extent))
