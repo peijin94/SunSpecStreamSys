@@ -102,10 +102,23 @@ def plot_spectrums(npz_file_lst, save_plot=True, show_plot=False, output_path=No
     # Create figure with two panels
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8, 5), dpi=120)
     
-    # Compute color scale for I
-    I_vmax = np.nanpercentile(I_data[:, 80:-40], 99.5)  # ignore the edges of the plot
-    I_vmin = np.nanpercentile(I_data[:, 80:-40], 10)
-    I_vmin = np.max([I_vmin, 0.001])
+    # Compute color scale for I.
+    # An all-zero (or all-NaN) window — which the live stream really does emit,
+    # e.g. before the array is up — makes LogNorm(vmin=0.001, vmax=0.0) invalid
+    # and matplotlib then raises "Invalid vmin or vmax" while drawing the
+    # colorbar. Fall back to a fixed range and label the panel instead.
+    I_window = I_data[:, 80:-40]  # ignore the edges of the plot
+    I_positive = I_window[np.isfinite(I_window) & (I_window > 0)]
+    if I_positive.size:
+        I_vmax = float(np.nanpercentile(I_positive, 99.5))
+        I_vmin = float(np.max([np.nanpercentile(I_positive, 10), 0.001]))
+        no_signal = (not np.isfinite(I_vmax)) or I_vmax <= I_vmin
+    else:
+        no_signal = True
+        I_vmax, I_vmin = 1.0, 0.001
+    if no_signal:
+        # keep a valid, monotonic range so the colorbar can be drawn
+        I_vmin, I_vmax = 0.01, 1.0
     
     # Compute color scale for V (not used for V/I but keeping for consistency)
     V_vmax = np.nanpercentile(np.abs(V_data[:, 80:-40]), 99.5)
@@ -118,6 +131,10 @@ def plot_spectrums(npz_file_lst, save_plot=True, show_plot=False, output_path=No
                         extent=[0, len(times)-1, frequencies.min(), frequencies.max()])
         ax1.set_ylabel('Frequency (MHz)')
         ax1.set_title('Stokes I')
+        if no_signal:
+            ax1.text(0.5, 0.06, 'no signal in this interval', transform=ax1.transAxes,
+                     ha='center', va='bottom', color='w', fontsize=9,
+                     bbox=dict(facecolor='black', alpha=.55, edgecolor='none', pad=2))
         
         # Set time labels for top panel
         n_ticks = min(5, len(times))  # Limit number of ticks
@@ -128,7 +145,7 @@ def plot_spectrums(npz_file_lst, save_plot=True, show_plot=False, output_path=No
         
         # Colorbar for I
         cbar1 = plt.colorbar(im1, ax=ax1, aspect=22)
-        cbar1.set_label('[s.f.u.]', labelpad=-35)
+        cbar1.ax.set_title('[sfu]', loc='center', fontsize=10, pad=8)
         
         # Plot Stokes V/I (bottom panel)
         im2 = ax2.imshow(VI_data.T, aspect='auto', origin='lower',
@@ -264,8 +281,14 @@ def continues_plot(data_dir, out_dir, chunk_N=6, current_f_idx=0, make_latest_co
     print(f"Files: {os.path.basename(files_to_plot[0])} ... {os.path.basename(files_to_plot[-1])}")
     print(f"Output: {output_path}")
     
-    # Use plot_spectrums function
-    fig, full_path_filename = plot_spectrums(files_to_plot, save_plot=True, show_plot=False, output_path=output_path)
+    # Use plot_spectrums function.
+    # A single unplottable interval must not stall the live loop: on failure the
+    # index still advances past this chunk so later chunks keep being drawn.
+    try:
+        fig, full_path_filename = plot_spectrums(files_to_plot, save_plot=True, show_plot=False, output_path=output_path)
+    except Exception as exc:
+        print(f"Skipping chunk {start_idx}:{end_idx}: {exc}")
+        return end_idx
     
     if make_latest_copy:
         shutil.copy(full_path_filename, latest_spectra_abs_fname)
