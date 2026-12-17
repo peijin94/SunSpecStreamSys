@@ -21,16 +21,10 @@ let browser;
  }
  await page.goto(base,{waitUntil:'networkidle'});
  const card=page.locator('[data-testid="ai-summary-card"]');
- assert.equal(await page.getByText('Powered by GPT-6 Luna',{exact:false}).count(),1,'AI card must identify Luna, not Gemini');
- const logo=card.getByRole('img',{name:'OpenAI',exact:true});
- assert.equal(await logo.count(),1,'AI summary heading must use the OpenAI logo');
- const geometry=await logo.evaluate(svg=>{
-  const title=svg.parentElement.querySelector('h3');
-  const icon=svg.getBoundingClientRect(),heading=title.getBoundingClientRect();
-  return {tag:svg.tagName,path:!!svg.querySelector('path'),width:icon.width,height:icon.height,before:icon.right<=heading.left+1};
- });
- assert.equal(geometry.tag.toLowerCase(),'svg');assert.ok(geometry.path&&geometry.before);
- assert.ok(geometry.width>=16&&geometry.height>=16,'OpenAI mark must be visible before the heading');
+ assert.equal(await card.getByText('Powered by',{exact:false}).count(),0,'AI card must not carry a provider credit');
+ assert.equal(await card.getByText(/GPT-6\s*Luna/i).count(),0,'AI card must not name the model');
+ assert.equal(await card.getByRole('img',{name:'OpenAI',exact:true}).count(),0,'AI summary heading must not show the OpenAI logo');
+ assert.ok((await card.innerText()).includes('AI summary'),'AI summary heading stays');
  const response=await page.request.get(new URL('ai-summary',base).href);assert.equal(response.status(),200);
  const data=await response.json();assert.equal(data.model,'gpt-6-luna');assert.equal(data.provider,'openai-codex');
  assert.ok(data.summary&&data.timestamp>0,'A real successful Luna summary must already be cached');
@@ -40,7 +34,7 @@ let browser;
  assert.equal(await card.getByText(/\bgemini\b/i).count(),0);
  assert.deepEqual(errors,[]);
  if(out){fs.mkdirSync(out,{recursive:true});await card.screenshot({path:out+'/luna-card.png'});fs.writeFileSync(out+'/luna-browser.json',JSON.stringify({base,data,errors},null,2));}
- console.log('PASS Luna model, real interpretation, source window, UI label/content, no browser errors');
+ console.log('PASS Luna model, real interpretation, source window, unbranded UI content, no browser errors');
  await page.route('**/ai-summary',route=>route.fulfill({json:{summary:'Previous Luna interpretation.',timestamp:data.timestamp,model:'gpt-6-luna',provider:'openai-codex',status:'stale',error:'Codex image interpretation timed out'}}));
  await page.reload({waitUntil:'networkidle'});
  assert.ok((await page.getByTestId('ai-summary-card').innerText()).includes('Previous Luna interpretation.'));

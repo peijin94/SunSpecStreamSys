@@ -17,7 +17,6 @@ import {
   CardTitle,
 } from './components/ui/card';
 import * as React from 'react';
-import OpenAI from '@lobehub/icons/es/OpenAI/components/Mono';
 import type { SpectrumCanvasHandle } from './features/spectrum/SpectrumCanvas';
 import {
   fetchAiSummary,
@@ -413,13 +412,7 @@ function App() {
           <Card data-testid="ai-summary-card" className="bg-slate-900/80 border-slate-800">
             <CardHeader>
               <div className="flex flex-col gap-1">
-                <div className="flex items-center gap-2">
-                  <OpenAI size={18} role="img" aria-label="OpenAI" className="shrink-0 text-slate-200" />
-                  <CardTitle>AI summary</CardTitle>
-                </div>
-                <span className="text-[10px] tracking-wide text-slate-500">
-                  Powered by {aiResult?.model && aiResult.model !== 'gpt-6-luna' ? aiResult.model : 'GPT-6 Luna'}
-                </span>
+                <CardTitle>AI summary</CardTitle>
                 <span className="text-[10px] text-slate-500">
                   Latest five-minute spectrum · UTC
                 </span>
